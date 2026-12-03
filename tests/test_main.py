@@ -1,35 +1,10 @@
-﻿
-import pytest
-from fastapi.testclient import TestClient
-
-from app.main import app
-from app.database import SessionLocal
-from app.models import TaskModel
-
-
-@pytest.fixture(autouse=True)
-def clean_database():
-    db = SessionLocal()
-    try:
-        db.query(TaskModel).delete()
-        db.commit()
-        yield
-    finally:
-        db.query(TaskModel).delete()
-        db.commit()
-        db.close()
-
-
-client = TestClient(app)
-
-
-def test_health():
+def test_health(client):
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "healthy"}
 
 
-def test_create_and_get_task():
+def test_create_and_get_task(client):
     response = client.post(
         "/tasks",
         json={"title": "Learn SQLAlchemy", "description": "Day 2"},
@@ -43,7 +18,7 @@ def test_create_and_get_task():
     assert result.json()["title"] == "Learn SQLAlchemy"
 
 
-def test_list_tasks():
+def test_list_tasks(client):
     client.post("/tasks", json={"title": "Task A"})
     client.post("/tasks", json={"title": "Task B"})
 
@@ -53,7 +28,7 @@ def test_list_tasks():
     assert len(response.json()) == 2
 
 
-def test_update_task():
+def test_update_task(client):
     created = client.post("/tasks", json={"title": "Old title"})
     task_id = created.json()["id"]
 
@@ -66,7 +41,7 @@ def test_update_task():
     assert response.json()["title"] == "New title"
 
 
-def test_delete_task():
+def test_delete_task(client):
     created = client.post("/tasks", json={"title": "Delete me"})
     task_id = created.json()["id"]
 
@@ -77,6 +52,19 @@ def test_delete_task():
     assert result.status_code == 404
 
 
-def test_invalid_title():
+def test_invalid_title(client):
     response = client.post("/tasks", json={"title": ""})
     assert response.status_code == 422
+
+
+def test_data_persists_across_sessions(client):
+    from tests.conftest import TestSessionLocal
+    from app.models import TaskModel
+
+    created = client.post("/tasks", json={"title": "Persist me"})
+    task_id = created.json()["id"]
+
+    with TestSessionLocal() as fresh_session:
+        task = fresh_session.get(TaskModel, task_id)
+        assert task is not None
+        assert task.title == "Persist me"
