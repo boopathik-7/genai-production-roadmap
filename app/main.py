@@ -21,11 +21,13 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-
-@app.get("/health")
-def health_check():
-    return {"status": "healthy"}
-
+@app.get("/")
+def root():
+    return {
+        "message": "GenAI Production Roadmap API",
+        "docs": "/docs",
+        "health": "/health"
+    }
 
 @app.post(
     "/tasks",
